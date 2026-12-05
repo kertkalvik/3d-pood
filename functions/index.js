@@ -2,6 +2,7 @@
 // Tellimus salvestatakse Cloudflare KV-sse (varukoopia) ja saadetakse Google Sheetsi
 // (Apps Script veebirakendus, aadress keskkonnamuutujas SHEETS_WEBHOOK_URL), mis saadab ka e-kirja.
 import { buildOrder } from './_order.js';
+import { addStats } from './_ov.js';
 
 export async function onRequestPost({ request, env, waitUntil }) {
   let d = {};
@@ -25,6 +26,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     try { await env.ORDERS.put('tellimus:' + order.date + ':' + order.nr, JSON.stringify({ ...order, form: d })); }
     catch (e) { console.log('KV viga', String(e)); }
   }
+
+  try { await addStats(env, order.items); } catch (e) { console.log('stats viga', String(e)); }
 
   const url = (env.SHEETS_WEBHOOK_URL || '').trim();
   if (url) {

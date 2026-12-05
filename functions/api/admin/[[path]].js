@@ -1,6 +1,6 @@
 // Admin API: sisselogimine e-posti koodiga (kood saadetakse Google Apps Scripti kaudu aadressile kert@kalvik.ee),
 // sessioon KV-s, hindade / peitmise / sooduskoodide salvestamine KV-sse.
-import { OV_KEY, getOv, sha256hex, json } from '../../_ov.js';
+import { OV_KEY, getOv, sha256hex, json, getStats, addStats } from '../../_ov.js';
 
 const SESSION_DAYS = 30;
 const cookieName = 'adm';
@@ -72,7 +72,7 @@ export async function onRequest(ctx) {
     const ov = await getOv(env);
     let products = [];
     try { products = await (await env.ASSETS.fetch(new URL('/products.json', request.url))).json(); } catch (e) {}
-    return json({ ok: true, products, ov });
+    return json({ ok: true, products, ov, stats: await getStats(env) });
   }
 
   if (path === 'state' && method === 'POST') {
@@ -119,6 +119,7 @@ export async function onRequest(ctx) {
       paid: payMethod === 'sularaha' ? paid : total, change, payMethod, name: String(b.name || '').slice(0, 100), note: String(b.note || '').slice(0, 300),
       method: 'Kohapeal müük', email: '' };
     await env.ORDERS.put('sale:' + sale.date + ':' + nr, JSON.stringify(sale), { metadata: { nr, total, paid: sale.paid, change, payMethod, n: items.reduce((a, x) => a + x.qty, 0), s: items.map((x) => x.qty + '× ' + x.name).join(', ').slice(0, 300) } });
+    try { await addStats(env, items); } catch (e) { console.log('stats viga', String(e)); }
     const url = (env.SHEETS_WEBHOOK_URL || '').trim();
     if (url) ctx.waitUntil(fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sale), redirect: 'follow' })
       .then(async (r) => console.log('Sheets sale', nr, r.status, (await r.text()).slice(0, 150))).catch((e) => console.log('Sheets sale viga', String(e))));
@@ -141,7 +142,9 @@ export async function onRequest(ctx) {
   if (path === 'sale-delete' && method === 'POST') {
     let b = {}; try { b = await request.json(); } catch (e) {}
     if (!/^sale:[0-9TZ:.\-]+:K\d{6}-[A-F0-9]{3}$/.test(String(b.key || ''))) return json({ ok: false, error: 'Vigane võti' }, 400);
+    const old = await env.ORDERS.get(b.key, 'json');
     await env.ORDERS.delete(b.key);
+    if (old && old.items) { try { await addStats(env, old.items, -1); } catch (e) {} }
     return json({ ok: true });
   }
 

@@ -133,11 +133,12 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
   async function load(){
     var j = await api('state');
     var hid = j.ov.hidden || [];
-    products = j.products.map(function(p){ return {n:p.n, p:price(p, j.ov), t:p.t, hid: hid.indexOf(p.n) >= 0}; })
+    var stats = j.stats || {};
+    products = j.products.map(function(p){ return {n:p.n, p:price(p, j.ov), t:p.t, hid: hid.indexOf(p.n) >= 0, sold: stats[p.n] || 0}; })
       .sort(function(a, b){ return (a.hid - b.hid); });
     $('#grid').innerHTML = products.map(function(p, i){
       return '<button type="button" class="prod' + (p.hid ? ' hid' : '') + '" data-i="' + i + '">' + (p.t ? '<img src="' + esc(p.t) + '" alt="" loading="lazy">' : '') +
-        '<div class="b"><div class="n">' + esc(p.n) + '</div><div class="p">' + eur(p.p) + '</div></div></button>';
+        '<div class="b"><div class="n">' + esc(p.n) + '</div><div class="p">' + eur(p.p) + '</div>' + (p.sold ? '<div style="font-size:12px;color:var(--muted);margin-top:4px">Ostetud kokku ' + p.sold + ' tk</div>' : '') + '</div></button>';
     }).join('') + '<button type="button" class="prod other" id="otherBtn"><div class="plus">+</div><div class="b"><div class="n">Muu toode</div><div style="font-size:13px;color:var(--muted)">kui toodet loetelus pole</div></div></button>';
     $('#app').hidden = false;
     loadSales();
@@ -202,7 +203,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
       var j = await api('sale', {method:'POST', body: JSON.stringify({items: cart, paid: pm === 'sularaha' ? $('#paid').value : total(), payMethod: pm, note: $('#note').value})});
       $('#msg').className = 'msg ok';
       $('#msg').textContent = 'Salvestatud ' + j.sale.nr + ' · ' + eur(j.sale.total) + (j.sale.change ? ' · tagasi ' + eur(j.sale.change) : '');
-      cart = []; $('#paid').value = ''; $('#note').value = ''; renderCart();
+      cart = []; $('#paid').value = ''; $('#note').value = ''; renderCart(); load().catch(function(){});
       $('#day').value = todayStr(); loadSales();
     } catch(e){ if (e.message !== 'login'){ $('#msg').className = 'msg err'; $('#msg').textContent = e.message; } b.disabled = false; }
   });
