@@ -50,12 +50,24 @@ def bg(t):
     return img, d
 
 def wrap(d, text, font, maxw):
-    words, lines, cur = text.split(), [], ''
+    # sidekriipsuga sõnad võib murda kriipsu järelt
+    words = []
+    for w_ in text.split():
+        parts = w_.split('-')
+        words += [p_ + '-' for p_ in parts[:-1]] + [parts[-1]] if len(parts) > 1 else [w_]
+    lines, cur = [], ''
     for w_ in words:
-        t = (cur + ' ' + w_).strip()
-        if d.textlength(t, font=font) <= maxw: cur = t
+        t = (cur + ('' if cur.endswith('-') else ' ') + w_).strip()
+        if not cur or d.textlength(t, font=font) <= maxw: cur = t
         else: lines.append(cur); cur = w_
-    lines.append(cur); return lines
+    if cur: lines.append(cur)
+    return lines
+
+def fit(d, text, maxw, sizes=(86, 78, 70, 62, 56)):
+    for sz in sizes:
+        f_ = F(EXB, sz); ls = wrap(d, text, f_, maxw)
+        if len(ls) <= 2 and all(d.textlength(l, font=f_) <= maxw for l in ls): return f_, ls
+    return f_, ls
 
 def tag(d, x, y, txt, font, bgc, fg, pad=30):
     w = d.textlength(txt, font=font); bb = font.getbbox(txt); th = bb[3] - bb[1]; h = th + 44
@@ -98,8 +110,7 @@ def frame_product(k, t):
     rx = int(1200 + 80 * (1 - a) + 60 * out)
     d.text((rx, 210), '3D-PRINDITUD', font=F(EXB, 34), fill=YEL)
     name = NAMES.get(it['name'], it['name'])
-    fn = F(EXB, 86); lines = wrap(d, name, fn, 640)
-    if len(lines) > 2: fn = F(EXB, 70); lines = wrap(d, name, fn, 640)
+    fn, lines = fit(d, name, 640)
     y = 270
     for ln in lines: d.text((rx, y), ln, font=fn, fill=WHITE); y += int(fn.size * 1.12)
     tag(d, rx - 6, y + 30, eur(it['price']), F(BLACK, 110), YEL, INK)
