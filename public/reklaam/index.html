@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>3d.kalvik.ee – reklaam</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);color:#fff;font:600 16px system-ui,sans-serif;background:rgba(0,0,0,.6);padding:10px 18px;border-radius:999px;transition:opacity .6s;cursor:default}
+#hint.off{opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<video id="v" src="/reklaam/reklaam.mp4" autoplay muted loop playsinline preload="auto"></video>
+<div id="hint">Puuduta ekraani täisekraani jaoks</div>
+<script>
+(function(){
+  var v = document.getElementById('v'), hint = document.getElementById('hint'), lock = null;
+  function play(){ var p = v.play(); if (p && p.catch) p.catch(function(){}); }
+  async function wake(){ try { if ('wakeLock' in navigator) { lock = await navigator.wakeLock.request('screen'); } } catch(e){} }
+  function full(){
+    var el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f && !document.fullscreenElement && !document.webkitFullscreenElement) { try { f.call(el); } catch(e){} }
+    else if (v.webkitEnterFullscreen && !document.fullscreenEnabled) { try { v.webkitEnterFullscreen(); } catch(e){} }
+    play(); wake(); hint.classList.add('off');
+  }
+  document.addEventListener('click', full);
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { play(); wake(); } });
+  v.addEventListener('ended', function(){ v.currentTime = 0; play(); });
+  v.addEventListener('stalled', function(){ setTimeout(play, 1000); });
+  setTimeout(function(){ hint.classList.add('off'); }, 6000);
+  play(); wake();
+})();
+</script>
+</body>
+</html>
