@@ -20,7 +20,7 @@ function doPost(e) {
         body: 'Sinu sisselogimiskood: ' + o.code + '\n\nKood kehtib 10 minutit. Kui sa ei proovinud admin-lehele sisse logida, jäta see kiri tähelepanuta.'});
       return out({ok: true});
     }
-    if (!o || !/^T\d{6}-[A-Z0-9]{3,6}$/.test(String(o.nr || ''))) return out({ok: false, error: 'bad nr'});
+    if (!o || !/^[TK]\d{6}-[A-Z0-9]{3,6}$/.test(String(o.nr || ''))) return out({ok: false, error: 'bad nr'});
     var ss = SpreadsheetApp.getActive();
     var tell = ss.getSheetByName('Tellimused'), read = ss.getSheetByName('Read'), tooted = ss.getSheetByName('Tooted');
 
@@ -36,6 +36,12 @@ function doPost(e) {
     tell.getRange(r, 1, 1, 11).setValues([[when, o.nr, o.name || '', email, o.tel ? "'" + o.tel : '', o.method || '', o.place || '',
       num(o.subtotal), num(o.discount), num(o.shipping), num(o.total)]]);
     tell.getRange(r, 15, 1, 2).setValues([[o.code || '', o.note || '']]);
+    if (o.type === 'sale') {
+      // kohapealne müük (3d.kalvik.ee/ost): makstud ja üle antud, märkusesse makse info
+      tell.getRange(r, 6, 1, 2).setValues([['Kohapeal müük', o.payMethod || '']]);
+      tell.getRange(r, 13, 1, 2).setValues([[true, true]]);
+      tell.getRange(r, 16).setValue('Makstud ' + num(o.paid).toFixed(2) + ' € (' + (o.payMethod || '') + ')' + (num(o.change) ? ', tagasi ' + num(o.change).toFixed(2) + ' €' : '') + (o.note ? ' – ' + o.note : ''));
+    }
 
     var lines = (o.items || []).map(function (it) {
       return [o.nr, when, email, it.name || '', it.color || '', num(it.qty) || 1, num(it.price)];
@@ -51,6 +57,7 @@ function doPost(e) {
         known.push(it.name);
       }
     });
+    if (o.type === 'sale') return out({ok: true});
     // teavituskiri poe postkasti
     try {
       var rowsTxt = (o.items || []).map(function (it) { return '- ' + (it.qty || 1) + ' × ' + it.name + (it.color ? ' (' + it.color + ')' : '') + ' – ' + num(it.price).toFixed(2) + ' €'; }).join('\n');

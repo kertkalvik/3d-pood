@@ -28,6 +28,21 @@ if 'id="promoBar"' not in s:
 cfg = json.loads(re.search(r'window\.__ovApply\((\{"items".*?)\)\);\n</script>', s, re.S).group(1))
 products = [{'i': i, 'n': x['n'], 'p': x['p']} for i, x in enumerate(cfg['items'])]
 
+# väikesed pisipildid kohapealse müügi lehe (/ost) jaoks
+try:
+    import base64, io
+    from PIL import Image
+    tdir = os.path.join(os.path.dirname(dst), 'thumbs'); os.makedirs(tdir, exist_ok=True)
+    for m in re.finditer(r'<article class="card"[^>]*data-i="(\d+)"[^>]*>.*?<img src="data:image/[a-z]+;base64,([^"]+)"', s, re.S):
+        i = int(m.group(1))
+        im = Image.open(io.BytesIO(base64.b64decode(m.group(2)))).convert('RGB')
+        im.thumbnail((240, 240))
+        im.save(os.path.join(tdir, '%d.jpg' % i), quality=82)
+        for p_ in products:
+            if p_['i'] == i: p_['t'] = '/thumbs/%d.jpg' % i
+except Exception as e:
+    print('pisipildid jäid tegemata:', e)
+
 open(dst, 'w', encoding='utf-8').write(s)
 open(os.path.join(os.path.dirname(dst), 'products.json'), 'w', encoding='utf-8').write(json.dumps(products, ensure_ascii=False, indent=1))
 print('OK', dst, len(products), 'toodet')

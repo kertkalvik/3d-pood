@@ -100,6 +100,51 @@ export async function onRequest(ctx) {
     return json({ ok: true, ov });
   }
 
+  // kohapealne müük (3d.kalvik.ee/ost)
+  if (path === 'sale' && method === 'POST') {
+    let b = {}; try { b = await request.json(); } catch (e) { return json({ ok: false, error: 'Vigane päring' }, 400); }
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((x) => ({
+      name: String(x.name || '').slice(0, 200), qty: Math.max(1, Math.min(99, Math.round(Number(x.qty) || 1))),
+      price: Math.round(Number(x.price) * 100) / 100, color: String(x.color || '').slice(0, 60),
+    })).filter((x) => x.name && isFinite(x.price) && x.price >= 0);
+    if (!items.length) return json({ ok: false, error: 'Ostukorv on tühi' }, 400);
+    const total = Math.round(items.reduce((a, x) => a + x.qty * x.price, 0) * 100) / 100;
+    const paid = Math.round(Number(String(b.paid || '').replace(',', '.')) * 100) / 100;
+    const payMethod = ['sularaha', 'kaart', 'ülekanne'].includes(b.payMethod) ? b.payMethod : 'sularaha';
+    const change = payMethod === 'sularaha' && isFinite(paid) && paid >= total ? Math.round((paid - total) * 100) / 100 : 0;
+    const now = new Date();
+    const ymd = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Tallinn', year: '2-digit', month: '2-digit', day: '2-digit' }).format(now).replace(/-/g, '');
+    const nr = 'K' + ymd + '-' + randHex(2).toUpperCase().slice(0, 3);
+    const sale = { type: 'sale', nr, date: now.toISOString(), items, total, subtotal: total, discount: 0, shipping: 0,
+      paid: payMethod === 'sularaha' ? paid : total, change, payMethod, name: String(b.name || '').slice(0, 100), note: String(b.note || '').slice(0, 300),
+      method: 'Kohapeal müük', email: '' };
+    await env.ORDERS.put('sale:' + sale.date + ':' + nr, JSON.stringify(sale), { metadata: { nr, total, paid: sale.paid, change, payMethod, n: items.reduce((a, x) => a + x.qty, 0), s: items.map((x) => x.qty + '× ' + x.name).join(', ').slice(0, 300) } });
+    const url = (env.SHEETS_WEBHOOK_URL || '').trim();
+    if (url) ctx.waitUntil(fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sale), redirect: 'follow' })
+      .then(async (r) => console.log('Sheets sale', nr, r.status, (await r.text()).slice(0, 150))).catch((e) => console.log('Sheets sale viga', String(e))));
+    return json({ ok: true, sale });
+  }
+
+  if (path === 'sales' && method === 'GET') {
+    const day = new URL(request.url).searchParams.get('day') || '';
+    const out = []; let cursor;
+    do {
+      const r = await env.ORDERS.list({ prefix: 'sale:', cursor });
+      for (const k of r.keys) out.push({ key: k.name, date: k.name.slice(5, 29), ...(k.metadata || {}) });
+      cursor = r.list_complete ? null : r.cursor;
+    } while (cursor && out.length < 2000);
+    const local = (iso) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Tallinn' }).format(new Date(iso));
+    const list = out.filter((x) => !day || local(x.date) === day).sort((a, b) => (a.date < b.date ? 1 : -1));
+    return json({ ok: true, sales: list });
+  }
+
+  if (path === 'sale-delete' && method === 'POST') {
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    if (!/^sale:[0-9TZ:.\-]+:K\d{6}-[A-F0-9]{3}$/.test(String(b.key || ''))) return json({ ok: false, error: 'Vigane võti' }, 400);
+    await env.ORDERS.delete(b.key);
+    return json({ ok: true });
+  }
+
   return json({ ok: false, error: 'not found' }, 404);
 }
 

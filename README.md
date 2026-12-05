@@ -14,3 +14,9 @@
 - Muudatused (hinnad, peidetud tooted, sooduskoodid) on KV võtmes `ov:v1`; poe leht laeb need `/api/ov` skriptiga enne käivitumist.
 - Uue ekspordi panemine: `python3 tools/patch_index.py <eksporditud index.html> public/index.html` (lisab /api/ov ühenduse ja teeb `public/products.json`).
 - Pärast pushi käivita Cloudflare'i deploy käsitsi (API: POST /pages/projects/3d-pood/deployments) – GitHubi push ise deploy'd ei käivita.
+
+## Kohapeal müük (3d.kalvik.ee/ost)
+
+- `public/ost/index.html` – kassaleht: tooted (pisipildid `public/thumbs/`, tehakse `tools/patch_index.py`-ga), kokku, klient andis → tagasi, makseviis.
+- Müügid salvestuvad KV-sse (`sale:<aeg>:<nr>`, nr kujul K261205-ABC) ja Google Sheetsi Tellimused/Read lehtedele (Makstud ja Saadetud märgitud).
+- Sama sisselogimine mis /admin lehel.
