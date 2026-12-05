@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – 3D-prindi pood</title>
+<style>
+:root{--bg:#eef0ec;--surface:#fff;--ink:#15171c;--muted:#5d636b;--line:#d9ddd5;--accent:#2f45c9;--ok:#1d7a46;--warn:#b4231b;--tag:#ffd23f}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--surface:#1a1d23;--ink:#eceef2;--muted:#9aa1ab;--line:#2e333b;--accent:#8fa2ff;--ok:#5fd394;--warn:#ff7b72}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin:28px 0 10px;color:var(--muted)}
+.hint{color:var(--muted);font-size:14px;margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+input,button{font:inherit}
+input[type=text],input[type=number],input[type=date]{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink);width:100%}
+button{border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .name{font-weight:600}
+.row .base{font-size:13px;color:var(--muted)}
+.row.hidden .name{text-decoration:line-through;color:var(--muted)}
+.price{display:flex;align-items:center;gap:4px}
+.price span{color:var(--muted)}
+.tg{white-space:nowrap}
+.code{display:grid;grid-template-columns:1fr 80px 150px;gap:8px;margin-bottom:8px}
+.code .bar{grid-column:1/-1}
+.code label{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
+.toggle{display:flex;align-items:center;gap:8px;font-weight:600}
+.bar-save{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);margin-top:20px}
+.msg{font-size:14px}.msg.ok{color:var(--ok)}.msg.err{color:var(--warn)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+a{color:var(--accent)}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr) 84px}.row .tg{grid-column:1/-1;justify-self:start}.code{grid-template-columns:1fr 70px}.code .until{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>Poe admin</h1><p class="hint">Muudatused on poes <a href="/" target="_blank" rel="noopener">3d.kalvik.ee</a> kohe pärast salvestamist.</p></div>
+    <button type="button" id="logout" hidden>Logi välja</button>
+  </div>
+
+  <section id="login" hidden>
+    <h2>Sisselogimine</h2>
+    <div class="card">
+      <p class="hint" style="margin-bottom:10px">Saadame 6-kohalise koodi aadressile kert@kalvik.ee.</p>
+      <p><button type="button" class="primary" id="sendCode">Saada kood</button></p>
+      <form id="codeForm" hidden style="display:flex;gap:8px;margin-top:8px">
+        <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Kood e-kirjast" style="max-width:180px">
+        <button type="submit" class="primary">Logi sisse</button>
+      </form>
+      <p class="msg" id="loginMsg"></p>
+    </div>
+  </section>
+
+  <section id="main" hidden>
+    <h2>Tooted ja hinnad</h2>
+    <div class="card" id="products"></div>
+    <p class="hint" style="margin-top:8px">Tühi hinnaväli = hind admin-lehelt (põhihind). Peidetud toode kaob poest ja ostukorvist.</p>
+
+    <h2>Sooduskood</h2>
+    <div class="card" id="codes"></div>
+    <p><button type="button" id="addCode">+ Lisa kood</button></p>
+    <p class="hint">Kui riba tekst on täidetud, näeb klient poe ülaosas riba koos nupuga „Aktiveeri soodustus”. „Kuni” kaasa arvatud.</p>
+
+    <div class="bar-save"><button type="button" class="primary" id="save">Salvesta</button><span class="msg" id="saveMsg"></span></div>
+  </section>
+</div>
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var state = null;
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function eur(n){ return Number(n).toFixed(2).replace('.', ',') + ' €'; }
+  async function api(path, opts){
+    var r = await fetch('/api/admin/' + path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, opts || {}));
+    var j = {}; try { j = await r.json(); } catch(e){}
+    if (r.status === 401) { showLogin(); throw new Error('login'); }
+    if (!r.ok || j.ok === false) throw new Error(j.error || ('Viga ' + r.status));
+    return j;
+  }
+  function showLogin(){ $('#login').hidden = false; $('#main').hidden = true; $('#logout').hidden = true; }
+
+  $('#sendCode').addEventListener('click', async function(){
+    var b = this; b.disabled = true; $('#loginMsg').className = 'msg'; $('#loginMsg').textContent = 'Saadan…';
+    try { await api('request-code', {method:'POST', body:'{}'}); $('#codeForm').hidden = false; $('#code').focus(); $('#loginMsg').className = 'msg ok'; $('#loginMsg').textContent = 'Kood saadetud. Vaata postkasti (kehtib 10 min).'; }
+    catch(e){ $('#loginMsg').className = 'msg err'; $('#loginMsg').textContent = e.message; }
+    b.disabled = false;
+  });
+  $('#codeForm').addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    try { await api('verify', {method:'POST', body: JSON.stringify({code: $('#code').value})}); load(); }
+    catch(e){ $('#loginMsg').className = 'msg err'; $('#loginMsg').textContent = e.message; }
+  });
+  $('#logout').addEventListener('click', async function(){ try { await api('logout', {method:'POST', body:'{}'}); } catch(e){} showLogin(); });
+
+  function render(){
+    var ov = state.ov, hid = ov.hidden || [];
+    $('#products').innerHTML = state.products.map(function(p, i){
+      var has = Object.prototype.hasOwnProperty.call(ov.prices || {}, p.n);
+      var h = hid.indexOf(p.n) >= 0;
+      return '<div class="row' + (h ? ' hidden' : '') + '" data-i="' + i + '"><div><div class="name">' + esc(p.n) + '</div><div class="base">Põhihind ' + eur(p.p) + '</div></div>' +
+        '<div class="price"><input type="number" step="0.10" min="0.1" inputmode="decimal" class="pr" value="' + (has ? ov.prices[p.n] : '') + '" placeholder="' + p.p + '"><span>€</span></div>' +
+        '<label class="toggle tg"><input type="checkbox" class="hd"' + (h ? ' checked' : '') + '> Peidetud</label></div>';
+    }).join('') || '<p class="hint">Tooteid ei leitud.</p>';
+    Array.prototype.forEach.call(document.querySelectorAll('.hd'), function(cb){ cb.addEventListener('change', function(){ cb.closest('.row').classList.toggle('hidden', cb.checked); }); });
+    var codes = ov.codesAdmin || [];
+    $('#codes').innerHTML = codes.length ? codes.map(codeHtml).join('') : '<p class="hint" id="noCodes">Sooduskoode pole. Vajuta „+ Lisa kood”.</p>';
+    $('#main').hidden = false; $('#login').hidden = true; $('#logout').hidden = false;
+  }
+  function codeHtml(c){
+    c = c || {code:'', pct:20, until:'', bar:'', active:true};
+    return '<div class="code"><div><label>Kood</label><input type="text" class="cc" value="' + esc(c.code) + '" placeholder="NT MUSTREEDE" style="text-transform:uppercase"></div>' +
+      '<div><label>Soodustus %</label><input type="number" class="cp" min="1" max="99" value="' + esc(c.pct) + '"></div>' +
+      '<div class="until"><label>Kuni (kaasa arvatud)</label><input type="date" class="cu" value="' + esc(c.until) + '"></div>' +
+      '<div class="bar"><label>Riba tekst poe ülaosas (valikuline)</label><input type="text" class="cb" value="' + esc(c.bar) + '" placeholder="nt Talvesoodustus −20% kõigilt toodetelt"></div>' +
+      '<label class="toggle"><input type="checkbox" class="ca"' + (c.active ? ' checked' : '') + '> Sees</label>' +
+      '<button type="button" class="rm" style="justify-self:end">Eemalda</button></div>';
+  }
+  $('#addCode').addEventListener('click', function(){ var n = $('#noCodes'); if (n) n.remove(); $('#codes').insertAdjacentHTML('beforeend', codeHtml()); });
+  $('#codes').addEventListener('click', function(ev){ if (ev.target.classList.contains('rm')) ev.target.closest('.code').remove(); });
+
+  $('#save').addEventListener('click', async function(){
+    var b = this, msg = $('#saveMsg'); b.disabled = true; msg.className = 'msg'; msg.textContent = 'Salvestan…';
+    var prices = {}, hidden = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#products .row'), function(r){
+      var p = state.products[+r.dataset.i], v = r.querySelector('.pr').value.trim().replace(',', '.');
+      if (v !== '' && Number(v) > 0 && Number(v) !== Number(p.p)) prices[p.n] = Number(v);
+      if (r.querySelector('.hd').checked) hidden.push(p.n);
+    });
+    var codes = Array.prototype.map.call(document.querySelectorAll('#codes .code'), function(c){
+      return { code: c.querySelector('.cc').value, pct: c.querySelector('.cp').value, until: c.querySelector('.cu').value, bar: c.querySelector('.cb').value, active: c.querySelector('.ca').checked };
+    }).filter(function(c){ return c.code.trim(); });
+    try { var j = await api('state', {method:'POST', body: JSON.stringify({prices: prices, hidden: hidden, codes: codes})}); state.ov = j.ov; render(); msg.className = 'msg ok'; msg.textContent = 'Salvestatud – poes kohe näha.'; }
+    catch(e){ if (e.message !== 'login'){ msg.className = 'msg err'; msg.textContent = e.message; } }
+    b.disabled = false;
+  });
+
+  async function load(){
+    try { state = await api('state'); render(); } catch(e){ if (e.message !== 'login') { showLogin(); $('#loginMsg').className = 'msg err'; $('#loginMsg').textContent = e.message; } }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

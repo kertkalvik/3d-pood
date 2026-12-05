@@ -6,12 +6,20 @@
  * Cloudflare Pages keskkonnamuutujasse SHEETS_WEBHOOK_URL.
  */
 var NOTIFY_TO = '3d@kalvik.ee';
+var ADMIN_TO = 'kert@kalvik.ee';
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var o = JSON.parse(e.postData.contents);
+    // admin-lehe (3d.kalvik.ee/admin) sisselogimiskood
+    if (o && o.type === 'admincode') {
+      if (!/^\d{6}$/.test(String(o.code || ''))) return out({ok: false, error: 'bad code'});
+      MailApp.sendEmail({to: ADMIN_TO, subject: '3d.kalvik.ee admin – sisselogimiskood ' + o.code,
+        body: 'Sinu sisselogimiskood: ' + o.code + '\n\nKood kehtib 10 minutit. Kui sa ei proovinud admin-lehele sisse logida, jäta see kiri tähelepanuta.'});
+      return out({ok: true});
+    }
     if (!o || !/^T\d{6}-[A-Z0-9]{3,6}$/.test(String(o.nr || ''))) return out({ok: false, error: 'bad nr'});
     var ss = SpreadsheetApp.getActive();
     var tell = ss.getSheetByName('Tellimused'), read = ss.getSheetByName('Read'), tooted = ss.getSheetByName('Tooted');
