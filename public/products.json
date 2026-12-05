@@ -1,80 +1,68 @@
 [
  {
   "i": 0,
-  "n": "Draakoni raamatunurk",
-  "p": 20,
+  "n": "Arcspin – keeruta",
+  "p": 3,
   "t": "/thumbs/0.jpg"
  },
  {
   "i": 1,
-  "n": "Tantsivad luukered",
+  "n": "Kristalldraakon, 60 cm pikk",
   "p": 14,
   "t": "/thumbs/1.jpg"
  },
  {
   "i": 2,
-  "n": "Arcspin – keeruta",
+  "n": "Pöörlev rõngas-fidget",
   "p": 3,
   "t": "/thumbs/2.jpg"
  },
  {
   "i": 3,
-  "n": "Kristalldraakon, 60 cm pikk",
-  "p": 15,
+  "n": "Lõpmatu kuubik (fidget)",
+  "p": 3,
   "t": "/thumbs/3.jpg"
  },
  {
   "i": 4,
-  "n": "Pöörlev rõngas-fidget",
-  "p": 4,
+  "n": "Keerduv jõulukuusk",
+  "p": 5,
   "t": "/thumbs/4.jpg"
  },
  {
   "i": 5,
-  "n": "Lõpmatu kuubik (fidget)",
-  "p": 4,
+  "n": "Liigutatav minidraakon",
+  "p": 3,
   "t": "/thumbs/5.jpg"
  },
  {
   "i": 6,
-  "n": "Keerduv jõulukuusk",
-  "p": 5,
+  "n": "NASA rakett-keerutaja",
+  "p": 5.5,
   "t": "/thumbs/6.jpg"
  },
  {
   "i": 7,
-  "n": "Liigutatav minidraakon",
+  "n": "4 klahviga klikker",
   "p": 3,
   "t": "/thumbs/7.jpg"
  },
  {
   "i": 8,
-  "n": "NASA rakett-keerutaja",
-  "p": 5.5,
+  "n": "Magnetiline liugur",
+  "p": 3,
   "t": "/thumbs/8.jpg"
  },
  {
   "i": 9,
-  "n": "4 klahviga klikker",
-  "p": 4,
+  "n": "Mõistatus-kinkekarp kruvilukuga",
+  "p": 7.5,
   "t": "/thumbs/9.jpg"
  },
  {
   "i": 10,
-  "n": "Magnetiline liugur",
-  "p": 4,
-  "t": "/thumbs/10.jpg"
- },
- {
-  "i": 11,
-  "n": "Mõistatus-kinkekarp kruvilukuga",
-  "p": 7.5,
-  "t": "/thumbs/11.jpg"
- },
- {
-  "i": 12,
   "n": "Tetrise klikker",
-  "p": 4,
-  "t": "/thumbs/12.jpg"
+  "p": 3,
+  "t": "/thumbs/10.jpg"
  }
 ]
