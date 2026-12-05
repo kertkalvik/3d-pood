@@ -54,6 +54,11 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 .del{padding:2px 8px;font-size:12px;color:var(--warn)}
 .dayrow{display:flex;gap:8px;align-items:center}
 .dayrow input{width:auto}
+.prod.other{align-items:center;justify-content:center;min-height:140px;border-style:dashed;text-align:center}
+.prod.other .plus{font-size:34px;line-height:1;color:var(--accent)}
+.otherform[hidden]{display:none}
+.otherform{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;margin:10px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px}
+@media (max-width:520px){.otherform{grid-template-columns:minmax(0,1fr) 100px}.otherform .ofa{grid-column:1/-1}}
 .mbar{display:none}
 @media (max-width:860px){.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;justify-content:space-between;align-items:center;gap:10px;padding:10px max(14px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom));background:var(--ink);color:var(--surface);font-weight:700}.mbar[hidden]{display:none}.mbar button{background:var(--tag);color:#15171c;border:0}.wrap{padding-bottom:90px}}
 </style>
@@ -70,6 +75,11 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
   <div id="app" hidden>
     <div class="layout">
       <div>
+        <form class="otherform" id="otherForm" hidden>
+          <input type="text" id="oName" placeholder="Mis toode? (nt eritellimus)" maxlength="80" required>
+          <input type="text" id="oPrice" inputmode="decimal" placeholder="Hind €" required>
+          <div class="ofa" style="display:flex;gap:6px"><button type="submit" class="primary">Lisa</button><button type="button" id="oCancel">Tühista</button></div>
+        </form>
         <div class="grid" id="grid"></div>
       </div>
       <div class="panel">
@@ -128,17 +138,27 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
     $('#grid').innerHTML = products.map(function(p, i){
       return '<button type="button" class="prod' + (p.hid ? ' hid' : '') + '" data-i="' + i + '">' + (p.t ? '<img src="' + esc(p.t) + '" alt="" loading="lazy">' : '') +
         '<div class="b"><div class="n">' + esc(p.n) + '</div><div class="p">' + eur(p.p) + '</div></div></button>';
-    }).join('');
+    }).join('') + '<button type="button" class="prod other" id="otherBtn"><div class="plus">+</div><div class="b"><div class="n">Muu toode</div><div style="font-size:13px;color:var(--muted)">kui toodet loetelus pole</div></div></button>';
     $('#app').hidden = false;
     loadSales();
   }
 
   $('#grid').addEventListener('click', function(ev){
+    if (ev.target.closest('#otherBtn')) { $('#otherForm').hidden = false; $('#oName').focus(); $('#otherForm').scrollIntoView({block:'nearest'}); return; }
     var b = ev.target.closest('.prod'); if (!b) return;
     var p = products[+b.dataset.i], ex = cart.find(function(x){ return x.name === p.n; });
     if (ex) ex.qty++; else cart.push({name: p.n, price: p.p, qty: 1});
     renderCart();
   });
+  $('#otherForm').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var n = $('#oName').value.trim(), pr = num($('#oPrice').value);
+    if (!n || !isFinite(pr) || pr <= 0) { $('#oPrice').focus(); return; }
+    var name = 'Muu: ' + n, ex = cart.find(function(x){ return x.name === name && x.price === r2(pr); });
+    if (ex) ex.qty++; else cart.push({name: name, price: r2(pr), qty: 1});
+    $('#oName').value = ''; $('#oPrice').value = ''; $('#otherForm').hidden = true; renderCart();
+  });
+  $('#oCancel').addEventListener('click', function(){ $('#otherForm').hidden = true; });
   $('#cart').addEventListener('click', function(ev){
     var b = ev.target.closest('[data-q]'); if (!b) return;
     var x = cart[+b.dataset.k]; x.qty += +b.dataset.q; if (x.qty <= 0) cart.splice(+b.dataset.k, 1);
