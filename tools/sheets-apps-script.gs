@@ -161,5 +161,51 @@ function invoiceHtml(o, nr, d) {
     '<tr><td ' + td + '><b>Kokku</b></td><td ' + td + '><b>' + eur(o.total) + '</b></td></tr></table>' +
     '<div style="margin-top:22px">Kättesaamine: ' + esc(o.method || '') + (o.place ? ' – ' + esc(o.place) : '') + '</div>' +
     '<div>Makseviis: pangalink (LHV), selgituses tellimuse nr ' + esc(o.nr) + '.</div>' +
+    '<div style="margin-top:10px">Müüja ei ole käibemaksukohustuslane.</div>' +
     '<div style="margin-top:28px;color:#666;font-size:11px">' + SELLER.name + ' · ' + SELLER.email + ' · ' + SELLER.web + '</div></body></html>';
+}
+
+// ---------- ARVE KLIENDILE, KUI TELLIMUS ON TÄIDETUD ----------
+// Tellimused lehel linnuke "Saadetud" (veerg N) → arve PDF läheb kliendi e-postile, veergu R kirjutatakse saatmise aeg.
+// Käivitub paigaldatud onEdit päästikuga (seadista üks kord: käivita funktsioon setupTriggers ja anna luba).
+function setupTriggers() {
+  var ss = SpreadsheetApp.getActive();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'onOrderEdit') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('onOrderEdit').forSpreadsheet(ss).onEdit().create();
+}
+function onOrderEdit(e) {
+  var sh = e.range.getSheet();
+  if (sh.getName() !== 'Tellimused') return;
+  var r0 = e.range.getRow(), c0 = e.range.getColumn();
+  if (c0 > 14 || c0 + e.range.getNumColumns() - 1 < 14) return;
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    for (var r = Math.max(2, r0); r < r0 + e.range.getNumRows(); r++) {
+      var v = sh.getRange(r, 1, 1, 18).getValues()[0];
+      if (v[13] !== true || !v[1] || !v[3] || v[17]) continue;   // pole täidetud / pole e-posti / juba saadetud
+      sendInvoiceForRow(sh, r, v);
+    }
+  } finally { lock.releaseLock(); }
+}
+function orderFromRow(v) {
+  var nr = String(v[1]), read = SpreadsheetApp.getActive().getSheetByName('Read');
+  var n = lastRow(read, 1), items = [];
+  if (n > 1) read.getRange(2, 1, n - 1, 7).getValues().forEach(function (x) {
+    if (String(x[0]) === nr) items.push({name: x[3], color: x[4], qty: num(x[5]) || 1, price: num(x[6])});
+  });
+  return {nr: nr, name: v[2], email: String(v[3]).trim(), tel: String(v[4] || '').replace(/^'/, ''), method: v[5], place: v[6],
+    subtotal: num(v[7]), discount: num(v[8]), shipping: num(v[9]), total: num(v[10]), code: v[14], items: items};
+}
+function sendInvoiceForRow(sh, r, v) {
+  var o = orderFromRow(v);
+  var inv = makeInvoice(SpreadsheetApp.getActive(), sh, o);
+  MailApp.sendEmail({
+    to: o.email, replyTo: NOTIFY_TO, name: 'MTÜ Kameeleon · 3d.kalvik.ee',
+    subject: 'Arve ' + inv.nr + ' – tellimus ' + o.nr + ' (3d.kalvik.ee)',
+    body: 'Tere' + (o.name ? ', ' + String(o.name).split(' ')[0] : '') + '!\n\nAitäh tellimuse eest! Manuses on arve ' + inv.nr + ' tellimusele ' + o.nr + '.\n\n' +
+      'Küsimuste korral vasta sellele kirjale.\n\nLugupidamisega\nMTÜ Kameeleon\n3d.kalvik.ee',
+    attachments: [inv.pdf]
+  });
+  if (String(sh.getRange(1, 18).getValue()) !== 'Arve saadetud') sh.getRange(1, 18).setValue('Arve saadetud').setFontWeight('bold');
+  sh.getRange(r, 18).setValue(new Date()).setNumberFormat('dd.mm.yyyy hh:mm');
 }
