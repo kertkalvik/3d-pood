@@ -25,6 +25,13 @@ function doPost(e) {
     var tell = ss.getSheetByName('Tellimused'), read = ss.getSheetByName('Read'), tooted = ss.getSheetByName('Tooted');
     // kohapealne müük (3d.kalvik.ee/ost) läheb eraldi lehele, MITTE Kameeleoni tellimuste ja aruannete hulka
     if (o.type === 'sale') return out(writeSale(ss, o));
+    // arve olemasolevale tellimusele (käsitsi uuesti genereerimine)
+    if (o.type === 'invoice') {
+      var invA = makeInvoice(ss, tell, o);
+      MailApp.sendEmail({to: NOTIFY_TO, subject: 'Arve ' + invA.nr + ' (tellimus ' + o.nr + ') – 3d.kalvik.ee',
+        body: 'Arve ' + invA.nr + ' tellimusele ' + o.nr + ' on manuses.', attachments: [invA.pdf]});
+      return out({ok: true, invoice: invA.nr});
+    }
 
     // sama tellimust kaks korda ei lisa
     if (lastRow(tell, 2) > 1) {
@@ -60,6 +67,9 @@ function doPost(e) {
       }
     });
     if (o.type === 'sale') return out({ok: true});
+    // arve (PDF) iga e-poe tellimuse kohta: number Tellimused veergu Q, PDF teavituskirja manusesse
+    var inv = null;
+    try { inv = makeInvoice(ss, tell, o); } catch (invErr) { console.log('Arve ebaõnnestus: ' + invErr); }
     // teavituskiri poe postkasti
     try {
       var rowsTxt = (o.items || []).map(function (it) { return '- ' + (it.qty || 1) + ' × ' + it.name + (it.color ? ' (' + it.color + ')' : '') + ' – ' + num(it.price).toFixed(2) + ' €'; }).join('\n');
@@ -69,7 +79,9 @@ function doPost(e) {
         subject: 'Uus tellimus ' + o.nr + ' – 3d.kalvik.ee',
         body: 'Tellimus ' + o.nr + '\n\n' + rowsTxt + '\n\nKokku: ' + num(o.total).toFixed(2) + ' € (tooted ' + num(o.subtotal).toFixed(2) + ' €, soodustus ' + num(o.discount).toFixed(2) + ' €' + (o.code ? ' ' + o.code : '') + ', tarne ' + num(o.shipping).toFixed(2) + ' €)' +
           '\n\nKlient: ' + (o.name || '') + '\nE-post: ' + email + '\nTelefon: ' + (o.tel || '') + '\nKättesaamine: ' + (o.method || '') + (o.place ? ' – ' + o.place : '') + (o.note ? '\nMärkus: ' + o.note : '') +
-          '\n\nTabel: ' + ss.getUrl()
+          (inv ? '\n\nArve ' + inv.nr + ' on manuses.' : '') +
+          '\n\nTabel: ' + ss.getUrl(),
+        attachments: inv ? [inv.pdf] : []
       });
     } catch (mailErr) { console.log('Kiri ebaõnnestus: ' + mailErr); }
     return out({ok: true});
@@ -102,4 +114,52 @@ function writeSale(ss, o) {
   var tk = items.reduce(function (a, it) { return a + (num(it.qty) || 1); }, 0);
   sh.getRange(n + 1, 1, 1, SALE_HEAD.length).setValues([[o.date ? new Date(o.date) : new Date(), o.nr, txt, tk, num(o.total), o.payMethod || '', num(o.paid), num(o.change), o.note || '']]);
   return {ok: true, sheet: 'Kohapeal müük'};
+}
+
+// ---------- ARVE ----------
+var SELLER = {name: 'MTÜ Kameeleon', reg: '80549042', addr: 'Lemmiku 34, Tallinn', email: '3d@kalvik.ee', web: '3d.kalvik.ee'};
+function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function eur(x) { return num(x).toFixed(2).replace('.', ',') + ' €'; }
+function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
+// arve nr: 3D-AAAA-NNN, järjestikune; olemas olev number (veerg Q) jääb samaks
+function makeInvoice(ss, tell, o) {
+  var last = lastRow(tell, 2), row = 0, nr = '';
+  if (last < 1) last = 1;
+  var data = tell.getRange(1, 1, last, 17).getValues();
+  if (String(data[0][16]) !== 'Arve nr') tell.getRange(1, 17).setValue('Arve nr').setFontWeight('bold');
+  var year = new Date().getFullYear(), maxN = 0;
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][1]) === o.nr) { row = i + 1; nr = String(data[i][16] || ''); }
+    var m = /^3D-(\d{4})-(\d+)$/.exec(String(data[i][16] || ''));
+    if (m && Number(m[1]) === year) maxN = Math.max(maxN, Number(m[2]));
+  }
+  if (!nr) nr = '3D-' + year + '-' + pad(maxN + 1, 3);
+  if (row) tell.getRange(row, 17).setValue(nr);
+  var html = invoiceHtml(o, nr, new Date());
+  var pdf = Utilities.newBlob(html, 'text/html', 'arve.html').getAs('application/pdf').setName('Arve ' + nr + '.pdf');
+  return {nr: nr, pdf: pdf};
+}
+function invoiceHtml(o, nr, d) {
+  var date = pad(d.getDate(), 2) + '.' + pad(d.getMonth() + 1, 2) + '.' + d.getFullYear();
+  var rows = (o.items || []).map(function (it) {
+    var q = num(it.qty) || 1;
+    return '<tr><td>' + esc(it.name) + (it.color ? '<br><span style="color:#666;font-size:11px">värv: ' + esc(it.color) + '</span>' : '') + '</td>' +
+      '<td style="text-align:center">' + q + '</td><td style="text-align:right">' + eur(it.price) + '</td><td style="text-align:right">' + eur(q * num(it.price)) + '</td></tr>';
+  }).join('');
+  var td = 'style="text-align:right;padding:3px 6px"';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body,td,th{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111}body{margin:36px}' +
+    'h1{font-size:24px;margin:0 0 4px}table.it{width:100%;border-collapse:collapse;margin-top:18px}table.it th{background:#f1f1f1;text-align:left;padding:6px;border-bottom:1px solid #999}' +
+    'table.it td{padding:6px;border-bottom:1px solid #ddd;vertical-align:top}</style></head><body>' +
+    '<table style="width:100%"><tr><td style="vertical-align:top"><h1>ARVE</h1><div>Nr <b>' + esc(nr) + '</b></div><div>Kuupäev: ' + date + '</div><div>Tellimus: ' + esc(o.nr) + '</div></td>' +
+    '<td style="vertical-align:top;text-align:right"><b>' + SELLER.name + '</b><br>Reg. kood ' + SELLER.reg + '<br>' + SELLER.addr + '<br>' + SELLER.email + '<br>' + SELLER.web + '</td></tr></table>' +
+    '<div style="margin-top:22px"><b>Ostja</b><br>' + esc(o.name) + (o.email ? '<br>' + esc(o.email) : '') + (o.tel ? '<br>' + esc(o.tel) : '') + '</div>' +
+    '<table class="it"><tr><th>Toode</th><th style="text-align:center">Kogus</th><th style="text-align:right">Hind</th><th style="text-align:right">Summa</th></tr>' + rows + '</table>' +
+    '<table style="margin-left:auto;margin-top:12px">' +
+    '<tr><td ' + td + '>Tooted</td><td ' + td + '>' + eur(o.subtotal) + '</td></tr>' +
+    (num(o.discount) ? '<tr><td ' + td + '>Soodustus' + (o.code ? ' (' + esc(o.code) + ')' : '') + '</td><td ' + td + '>−' + eur(Math.abs(num(o.discount))) + '</td></tr>' : '') +
+    '<tr><td ' + td + '>Tarne</td><td ' + td + '>' + eur(o.shipping) + '</td></tr>' +
+    '<tr><td ' + td + '><b>Kokku</b></td><td ' + td + '><b>' + eur(o.total) + '</b></td></tr></table>' +
+    '<div style="margin-top:22px">Kättesaamine: ' + esc(o.method || '') + (o.place ? ' – ' + esc(o.place) : '') + '</div>' +
+    '<div>Makseviis: pangalink (LHV), selgituses tellimuse nr ' + esc(o.nr) + '.</div>' +
+    '<div style="margin-top:28px;color:#666;font-size:11px">' + SELLER.name + ' · ' + SELLER.email + ' · ' + SELLER.web + '</div></body></html>';
 }
