@@ -7,6 +7,7 @@
  */
 var NOTIFY_TO = '3d@kalvik.ee';
 var ADMIN_TO = 'kert@kalvik.ee';
+var ACCOUNTANT_TO = 'yllekalvik@gmail.com';   // raamatupidaja saab iga kliendile saadetud arve koopia (bcc)
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -200,7 +201,7 @@ function sendInvoiceForRow(sh, r, v) {
   var o = orderFromRow(v);
   var inv = makeInvoice(SpreadsheetApp.getActive(), sh, o);
   MailApp.sendEmail({
-    to: o.email, replyTo: NOTIFY_TO, name: 'MTÜ Kameeleon · 3d.kalvik.ee',
+    to: o.email, bcc: ACCOUNTANT_TO, replyTo: NOTIFY_TO, name: 'MTÜ Kameeleon · 3d.kalvik.ee',
     subject: 'Arve ' + inv.nr + ' – tellimus ' + o.nr + ' (3d.kalvik.ee)',
     body: 'Tere' + (o.name ? ', ' + String(o.name).split(' ')[0] : '') + '!\n\nAitäh tellimuse eest! Manuses on arve ' + inv.nr + ' tellimusele ' + o.nr + '.\n\n' +
       'Küsimuste korral vasta sellele kirjale.\n\nLugupidamisega\nMTÜ Kameeleon\n3d.kalvik.ee',
