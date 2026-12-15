@@ -68,17 +68,17 @@ function doPost(e) {
       }
     });
     if (o.type === 'sale') return out({ok: true});
-    // arve (PDF) iga e-poe tellimuse kohta: number Tellimused veergu Q, PDF teavituskirja manusesse
+    // Arvet tellimuse esitamisel EI tehta: klient võib maksmise pooleli jätta.
+    // Arve number ja PDF tekivad alles siis, kui Tellimused lehel märgitakse "Saadetud" (vt onOrderEdit).
     var inv = null;
-    try { inv = makeInvoice(ss, tell, o); } catch (invErr) { console.log('Arve ebaõnnestus: ' + invErr); }
     // teavituskiri poe postkasti
     try {
       var rowsTxt = (o.items || []).map(function (it) { return '- ' + (it.qty || 1) + ' × ' + it.name + (it.color ? ' (' + it.color + ')' : '') + ' – ' + num(it.price).toFixed(2) + ' €'; }).join('\n');
       MailApp.sendEmail({
         to: NOTIFY_TO,
         replyTo: email || NOTIFY_TO,
-        subject: 'Uus tellimus ' + o.nr + ' – 3d.kalvik.ee',
-        body: 'Tellimus ' + o.nr + '\n\n' + rowsTxt + '\n\nKokku: ' + num(o.total).toFixed(2) + ' € (tooted ' + num(o.subtotal).toFixed(2) + ' €, soodustus ' + num(o.discount).toFixed(2) + ' €' + (o.code ? ' ' + o.code : '') + ', tarne ' + num(o.shipping).toFixed(2) + ' €)' +
+        subject: 'Uus tellimus ' + o.nr + ' (makse ootel) – 3d.kalvik.ee',
+        body: 'Tellimus ' + o.nr + '\n\nNB! Klient esitas tellimuse, aga makse pole veel kinnitatud. Kontrolli LHV-st, kas ' + num(o.total).toFixed(2) + ' € selgitusega ' + o.nr + ' on laekunud, ja märgi tabelis "Makstud".\nArve läheb kliendile automaatselt, kui märgid tabelis "Saadetud".\n\n' + rowsTxt + '\n\nKokku: ' + num(o.total).toFixed(2) + ' € (tooted ' + num(o.subtotal).toFixed(2) + ' €, soodustus ' + num(o.discount).toFixed(2) + ' €' + (o.code ? ' ' + o.code : '') + ', tarne ' + num(o.shipping).toFixed(2) + ' €)' +
           '\n\nKlient: ' + (o.name || '') + '\nE-post: ' + email + '\nTelefon: ' + (o.tel || '') + '\nKättesaamine: ' + (o.method || '') + (o.place ? ' – ' + o.place : '') + (o.note ? '\nMärkus: ' + o.note : '') +
           (inv ? '\n\nArve ' + inv.nr + ' on manuses.' : '') +
           '\n\nTabel: ' + ss.getUrl(),
