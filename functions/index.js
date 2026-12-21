@@ -23,7 +23,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
   // varukoopia KV-sse (kui seotud)
   if (env.ORDERS) {
-    try { await env.ORDERS.put('tellimus:' + order.date + ':' + order.nr, JSON.stringify({ ...order, form: d })); }
+    try { await env.ORDERS.put('tellimus:' + order.date + ':' + order.nr, JSON.stringify({ ...order, form: d })); await env.ORDERS.put('nr:' + order.nr, 'tellimus:' + order.date + ':' + order.nr); }
     catch (e) { console.log('KV viga', String(e)); }
   }
 

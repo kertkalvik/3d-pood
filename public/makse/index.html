@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="et"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Makse – 3D-prindi pood</title><meta name="robots" content="noindex">
+<style>
+body{font:17px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f1ec;color:#15171c;margin:0;display:grid;place-items:center;min-height:100vh;padding:20px;box-sizing:border-box}
+.box{background:#fff;border-radius:18px;padding:32px 28px;max-width:460px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.08);text-align:center}
+.ic{font-size:46px;line-height:1;margin-bottom:10px}h1{font-size:24px;margin:0 0 10px}p{margin:8px 0;color:#444}
+.nr{font-weight:700;color:#15171c}a.btn{display:inline-block;margin-top:18px;background:#15171c;color:#fff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:600}
+a.btn.alt{background:#ffd23f;color:#15171c}
+</style></head><body><div class="box" id="box">
+<div class="ic">⏳</div><h1>Kontrollime makset…</h1><p>Hetk, palun.</p>
+</div>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search), ref = q.get('payment_reference'), box = document.getElementById('box');
+  var nrQ = (q.get('order_reference') || '').toUpperCase();
+  function esc(s){ return String(s||'').replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function show(ic, h, p, btns){ box.innerHTML = '<div class="ic">'+ic+'</div><h1>'+h+'</h1>'+p+(btns||'<a class="btn" href="/">Tagasi poodi</a>'); }
+  function render(st, nr){
+    var nrTxt = nr ? '<p>Tellimus <span class="nr">'+esc(nr)+'</span></p>' : '';
+    if (st === 'settled') show('✅', 'Aitäh! Makse õnnestus.', nrTxt + '<p>Prindime toote tavaliselt 3–5 tööpäevaga ja anname e-postiga teada, kui see on valmis.</p>');
+    else if (st === 'failed' || st === 'abandoned' || st === 'voided') show('⚠️', 'Makse jäi tegemata', nrTxt + '<p>Raha ei võetud. Võid uuesti proovida või kirjuta <a href="mailto:3d@kalvik.ee">3d@kalvik.ee</a>.</p>');
+    else show('⏳', 'Makse on töötlemisel', nrTxt + '<p>Pank kinnitab makse peagi. Saadame kinnituse e-postiga. Küsimuste korral: <a href="mailto:3d@kalvik.ee">3d@kalvik.ee</a>.</p>');
+  }
+  if (!ref) { show('🛍️', 'Aitäh!', '<p>Kui makse õnnestus, anname tellimuse valmimisest e-postiga teada.</p>'); return; }
+  var tries = 0;
+  (function poll(){
+    fetch('/api/lhv-status?payment_reference=' + encodeURIComponent(ref) + (nrQ ? '&order_reference=' + encodeURIComponent(nrQ) : ''), {cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j.ok) throw 0;
+        if (['settled','failed','abandoned','voided'].indexOf(j.state) < 0 && ++tries < 6) { setTimeout(poll, 2500); return; }
+        render(j.state, j.nr || nrQ);
+      }).catch(function(){ render('', nrQ); });
+  })();
+})();
+</script></body></html>

@@ -26,6 +26,8 @@ function doPost(e) {
     var tell = ss.getSheetByName('Tellimused'), read = ss.getSheetByName('Read'), tooted = ss.getSheetByName('Tooted');
     // kohapealne müük (3d.kalvik.ee/ost) läheb eraldi lehele, MITTE Kameeleoni tellimuste ja aruannete hulka
     if (o.type === 'sale') return out(writeSale(ss, o));
+    // LHV makseteade (functions/api/lhv-callback.js): märgi "Makstud" või "Makse katkes"
+    if (o.type === 'payment') return out(markPayment(ss, tell, o));
     // arve olemasolevale tellimusele (käsitsi uuesti genereerimine)
     if (o.type === 'invoice') {
       var invA = makeInvoice(ss, tell, o);
@@ -209,4 +211,30 @@ function sendInvoiceForRow(sh, r, v) {
   });
   if (String(sh.getRange(1, 18).getValue()) !== 'Arve saadetud') sh.getRange(1, 18).setValue('Arve saadetud').setFontWeight('bold');
   sh.getRange(r, 18).setValue(new Date()).setNumberFormat('dd.mm.yyyy hh:mm');
+}
+
+// ---------- LHV MAKSETEADE ----------
+function markPayment(ss, tell, o) {
+  var last = lastRow(tell, 2);
+  if (last < 2) return {ok: false, error: 'no orders'};
+  var nrs = tell.getRange(2, 2, last - 1, 1).getValues();
+  var row = 0;
+  for (var i = 0; i < nrs.length; i++) if (String(nrs[i][0]) === o.nr) { row = i + 2; break; }
+  if (!row) return {ok: false, error: 'order not found'};
+  var d = new Date(), stamp = pad(d.getDate(), 2) + '.' + pad(d.getMonth() + 1, 2) + ' ' + pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2);
+  var noteCell = tell.getRange(row, 16), note = String(noteCell.getValue() || '');
+  if (o.state === 'settled') {
+    tell.getRange(row, 13).setValue(true);
+    noteCell.setValue((note ? note + ' | ' : '') + 'Makse laekus ' + stamp + ' (LHV, ' + num(o.amount).toFixed(2) + ' €)');
+    try {
+      MailApp.sendEmail({to: NOTIFY_TO, subject: 'Makse laekus: ' + o.nr + ' – ' + num(o.amount).toFixed(2) + ' € (3d.kalvik.ee)',
+        body: 'Tellimuse ' + o.nr + ' makse ' + num(o.amount).toFixed(2) + ' € laekus (LHV, ' + (o.method || '') + ').\nTabelis on "Makstud" märgitud.\n\nTabel: ' + ss.getUrl()});
+    } catch (e) {}
+  } else if (o.state === 'refunded') {
+    tell.getRange(row, 13).setValue(false);
+    noteCell.setValue((note ? note + ' | ' : '') + 'Makse tagastatud ' + stamp);
+  } else {
+    if (tell.getRange(row, 13).getValue() !== true) noteCell.setValue((note ? note + ' | ' : '') + 'Makse katkes ' + stamp + ' (' + o.state + ')');
+  }
+  return {ok: true, row: row};
 }
