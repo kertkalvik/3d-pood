@@ -33,8 +33,9 @@ export async function onRequestGet({ request, env }) {
   }
 
   // tellimuse numbri väli: uues 3d.kalvik.ee lingis order_reference (tuleb makseteatega tagasi), vanas invoice_number
-  const refField = (env.LHV_REF_FIELD || 'invoice_number').trim();
-  const params = [['transaction_amount', amount.toFixed(2)], [refField, nr]];
+  const refFields = (env.LHV_REF_FIELD || 'invoice_number').split(',').map((x) => x.trim()).filter(Boolean);
+  const params = [['transaction_amount', amount.toFixed(2)]];
+  for (const f of refFields) params.push([f, nr]);
   if (name) params.push(['customer_name', name]);
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) params.push(['customer_email', email]);
   params.push(['linkpay_token', token]);
